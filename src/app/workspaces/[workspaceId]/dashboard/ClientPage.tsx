@@ -264,7 +264,7 @@ export default function ClientPage({ workspaceId, initialMemo }: Props) {
         />
         <button
           type="button"
-          className="absolute bottom-4 right-4 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white text-slate-700 shadow-md transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+          className="absolute bottom-8 right-4 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white text-slate-700 shadow-md transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
           onClick={handleCurrentLocation}
           disabled={isLocating}
           title="현재 위치로 이동"
@@ -297,7 +297,7 @@ export default function ClientPage({ workspaceId, initialMemo }: Props) {
       {selectedOrders.length > 0 && (
         <InfoWindow
           orderList={selectedOrders}
-          className="absolute bottom-10 right-10"
+          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
           onClickClose={() => setSelectedOrders([])}
           onClickLink={(order) => router.push(`orders/${order.id}`)}
           onStatusChange={handleStatusChange}
