@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/server/Button";
 import { Select } from "@/components/server/Select";
 import type { Order } from "@/services/orders/types";
@@ -22,30 +22,24 @@ export default function InfoWindowContainer({
   onClickLink,
   onStatusChange,
 }: InfoWindowContainerProps) {
-  const [currentIndex, setCurrentIndex] = useState(0);
-
-  if (orderList.length === 0) {
-    return null;
-  }
-
-  const currentOrder = orderList[currentIndex];
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const hasMultipleOrders = orderList.length > 1;
+  const currentOrder = orderList.find((order) => order.id === selectedOrderId);
+  const orderKey = orderList.map((order) => order.id).join(",");
+  const firstOrderId = orderList[0]?.id ?? null;
 
-  const handlePrevious = () => {
-    setCurrentIndex((prev) => (prev > 0 ? prev - 1 : orderList.length - 1));
-  };
+  useEffect(() => {
+    setSelectedOrderId(hasMultipleOrders && orderKey ? null : firstOrderId);
+  }, [firstOrderId, hasMultipleOrders, orderKey]);
 
-  const handleNext = () => {
-    setCurrentIndex((prev) => (prev < orderList.length - 1 ? prev + 1 : 0));
-  };
+  if (orderList.length === 0) return null;
 
   const handleStatusChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const newStatus = e.target.value as "registered" | "completed";
-    const updatedOrder: Order = {
+    if (!currentOrder) return;
+    onStatusChange?.({
       ...currentOrder,
-      status: newStatus,
-    };
-    onStatusChange?.(updatedOrder);
+      status: e.target.value as "registered" | "completed",
+    });
   };
 
   const statusOptions = [
@@ -58,58 +52,21 @@ export default function InfoWindowContainer({
       className={`max-w-xs bg-white shadow-xl rounded-xl border border-gray-100 text-sm overflow-hidden ${className}`}
     >
       <div className="flex justify-between items-center p-2 border-b border-gray-100">
-        {hasMultipleOrders && (
-          <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2">
+          {hasMultipleOrders && currentOrder && (
             <button
               type="button"
               className="text-gray-400 hover:text-gray-600 transition-colors p-1"
-              onClick={handlePrevious}
-              aria-label="이전"
+              onClick={() => setSelectedOrderId(null)}
+              aria-label="주소 목록으로 돌아가기"
             >
-              {/** biome-ignore lint/a11y/noSvgWithoutTitle: <explanation> */}
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                className="h-4 w-4"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M15 19l-7-7 7-7"
-                />
-              </svg>
+              <span aria-hidden="true">←</span>
             </button>
-            <span className="text-xs text-gray-500 min-w-[60px] text-center">
-              {currentIndex + 1} / {orderList.length}
-            </span>
-            <button
-              type="button"
-              className="text-gray-400 hover:text-gray-600 transition-colors p-1"
-              onClick={handleNext}
-              aria-label="다음"
-            >
-              {/** biome-ignore lint/a11y/noSvgWithoutTitle: <explanation> */}
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                className="h-4 w-4"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M9 5l7 7-7 7"
-                />
-              </svg>
-            </button>
-          </div>
-        )}
-        <div className="flex-1" />
+          )}
+          <span className="text-sm font-semibold text-gray-700">
+            {hasMultipleOrders && !currentOrder ? "배송지 목록" : "주문 상세"}
+          </span>
+        </div>
         <button
           type="button"
           className="text-gray-400 hover:text-gray-600 transition-colors"
@@ -134,9 +91,41 @@ export default function InfoWindowContainer({
         </button>
       </div>
 
-      <InfoWindowContent order={currentOrder} />
+      {hasMultipleOrders && !currentOrder ? (
+        <div className="p-2 space-y-1">
+          {orderList.map((order) => (
+            <button
+              key={order.id}
+              type="button"
+              className="flex w-full items-start gap-2 rounded-lg px-3 py-2 text-left transition-colors hover:bg-gray-50"
+              onClick={() => order.id && setSelectedOrderId(order.id)}
+            >
+              <span className="min-w-0 text-gray-800">
+                <span className="flex items-start gap-2 break-words">
+                  <span
+                    className={clsx(
+                      "mt-1.5 h-2 w-2 shrink-0 rounded-full",
+                      order.status === "completed"
+                        ? "bg-yellow-500"
+                        : "bg-slate-300",
+                    )}
+                  />
+                  <span>{order.address || "주소 없음"}</span>
+                </span>
+                {order.address_detail && (
+                  <span className="mt-0.5 block break-words text-xs text-gray-500">
+                    {order.address_detail}
+                  </span>
+                )}
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : currentOrder ? (
+        <InfoWindowContent order={currentOrder} />
+      ) : null}
 
-      {onStatusChange && (
+      {currentOrder && onStatusChange && (
         <div className="px-4 py-3 border-t border-gray-100">
           <Select
             value={currentOrder.status || "registered"}
@@ -149,8 +138,7 @@ export default function InfoWindowContainer({
           />
         </div>
       )}
-
-      {onClickLink && (
+      {currentOrder && onClickLink && (
         <div className="p-3 border-t border-gray-100">
           <Button
             className="w-full text-base font-semibold"
