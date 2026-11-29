@@ -1,9 +1,11 @@
 "use client";
 
+import { LocateFixed } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { TMap } from "@/components/client/TMap";
 import type { Order } from "@/services/orders/types";
+import type { COORD } from "@/types/geo";
 import type { TMapInstance } from "@/types/tmap";
 import { debounce } from "@/utils/debounce";
 import { extractNumber } from "@/utils/render";
@@ -80,10 +82,12 @@ const getDeliveryDayStyle = (deliveryDay?: string) => {
 };
 
 export default function ClientPage({ workspaceId, initialMemo }: Props) {
-  const [_, setMap] = useState<TMapInstance | null>(null);
+  const [map, setMap] = useState<TMapInstance | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
   const [selectedOrders, setSelectedOrders] = useState<Order[]>([]);
   const [memo, setMemo] = useState(initialMemo);
+  const [currentLocation, setCurrentLocation] = useState<COORD | null>(null);
+  const [isLocating, setIsLocating] = useState(false);
 
   const saveMemo = useMemo(
     () =>
@@ -99,6 +103,42 @@ export default function ClientPage({ workspaceId, initialMemo }: Props) {
     saveMemo(value);
   };
   const router = useRouter();
+
+  const handleCurrentLocation = () => {
+    if (!navigator.geolocation) {
+      window.alert("이 브라우저에서는 현재 위치를 사용할 수 없습니다.");
+      return;
+    }
+
+    setIsLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        setCurrentLocation({ lat: coords.latitude, lng: coords.longitude });
+        setIsLocating(false);
+      },
+      () => {
+        setIsLocating(false);
+        window.alert(
+          "현재 위치를 가져오지 못했습니다. 위치 권한을 확인해 주세요.",
+        );
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 },
+    );
+  };
+
+  useEffect(() => {
+    if (!map || !currentLocation) return;
+
+    const position = new Tmapv3.LatLng(
+      currentLocation.lat,
+      currentLocation.lng,
+    );
+    if (typeof map.panTo === "function") {
+      map.panTo(position);
+    } else {
+      map.setCenter(position);
+    }
+  }, [map, currentLocation]);
 
   useEffect(() => {
     getOrdersAction(workspaceId).then(setOrders);
@@ -167,48 +207,74 @@ export default function ClientPage({ workspaceId, initialMemo }: Props) {
           />
         </div>
       </div>
-      <TMap
-        className="flex-1"
-        markerList={Object.values(groupedOrders).map((orderGroup) => {
-          const firstOrder = orderGroup[0];
-          const hasMultiple = orderGroup.length > 1;
-          const firstRegisteredOrder = orderGroup.find(
-            (o) => o.status === "registered",
-          );
-          const hasRegistered = Boolean(firstRegisteredOrder);
-          const markerStyle = hasRegistered
-            ? getDeliveryDayStyle(firstRegisteredOrder?.delivery_day)
-            : { color: COMPLETED_MARKER_COLOR, textColor: "#111827" };
-          const statusText = hasRegistered ? "대기" : "완료";
+      <div className="relative flex-1">
+        <TMap
+          className="h-full w-full"
+          markerList={[
+            ...(currentLocation
+              ? [
+                  {
+                    content: (
+                      <div className="h-5 w-5 rounded-full border-4 border-white bg-blue-500 shadow-lg" />
+                    ),
+                    position: currentLocation,
+                  },
+                ]
+              : []),
+            ...Object.values(groupedOrders).map((orderGroup) => {
+              const firstOrder = orderGroup[0];
+              const hasMultiple = orderGroup.length > 1;
+              const firstRegisteredOrder = orderGroup.find(
+                (o) => o.status === "registered",
+              );
+              const hasRegistered = Boolean(firstRegisteredOrder);
+              const markerStyle = hasRegistered
+                ? getDeliveryDayStyle(firstRegisteredOrder?.delivery_day)
+                : { color: COMPLETED_MARKER_COLOR, textColor: "#111827" };
+              const statusText = hasRegistered ? "대기" : "완료";
 
-          return {
-            content: (
-              <div className="relative">
-                <div
-                  className="truncate px-3 py-1 rounded-full text-xs font-bold"
-                  style={{
-                    backgroundColor: markerStyle.color,
-                    color: markerStyle.textColor,
-                  }}
-                >
-                  {hasMultiple ? `${orderGroup.length}건` : statusText}
-                </div>
-                <div
-                  className="absolute left-1/2 -translate-x-1/2 top-full w-0 h-0 border-l-[8px] border-r-[8px] border-t-[12px]"
-                  style={{
-                    borderLeftColor: "transparent",
-                    borderRightColor: "transparent",
-                    borderTopColor: markerStyle.color,
-                  }}
-                />
-              </div>
-            ),
-            onClick: () => setSelectedOrders(orderGroup),
-            position: { lat: firstOrder.lat, lng: firstOrder.lng },
-          };
-        })}
-        onMapLoaded={setMap}
-      />
+              return {
+                content: (
+                  <div className="relative">
+                    <div
+                      className="truncate px-3 py-1 rounded-full text-xs font-bold"
+                      style={{
+                        backgroundColor: markerStyle.color,
+                        color: markerStyle.textColor,
+                      }}
+                    >
+                      {hasMultiple ? `${orderGroup.length}건` : statusText}
+                    </div>
+                    <div
+                      className="absolute left-1/2 -translate-x-1/2 top-full w-0 h-0 border-l-[8px] border-r-[8px] border-t-[12px]"
+                      style={{
+                        borderLeftColor: "transparent",
+                        borderRightColor: "transparent",
+                        borderTopColor: markerStyle.color,
+                      }}
+                    />
+                  </div>
+                ),
+                onClick: () => setSelectedOrders(orderGroup),
+                position: { lat: firstOrder.lat, lng: firstOrder.lng },
+              };
+            }),
+          ]}
+          onMapLoaded={setMap}
+        />
+        <button
+          type="button"
+          className="absolute bottom-4 right-4 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white text-slate-700 shadow-md transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+          onClick={handleCurrentLocation}
+          disabled={isLocating}
+          title="현재 위치로 이동"
+        >
+          <LocateFixed
+            className={isLocating ? "animate-pulse" : ""}
+            size={20}
+          />
+        </button>
+      </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 border-t border-slate-200 bg-white text-xs text-slate-600">
         <span className="font-semibold text-slate-700">미완료 요일 색상</span>
         {DELIVERY_DAY_COLORS.map((day) => (
